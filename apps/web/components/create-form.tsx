@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { PROJECT_CATEGORIES, PAPER_SIZES, STYLES, type PaperSizeId } from "@printartz/shared";
+import { PROJECT_CATEGORIES, PAPER_SIZES, STYLES, DOWNLOAD_UNLOCK_PAISE, formatInr, type PaperSizeId } from "@printartz/shared";
 import { renderPrintPdf, renderCutoutSheetPdf } from "@printartz/rendering";
 import { trimWhitespace } from "@/lib/trim-image";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { FeedbackForm } from "@/components/feedback-form";
 import { Modal } from "@/components/ui/modal";
+import { BuyCreditsModal } from "@/components/buy-credits-modal";
+import { pay } from "@/lib/razorpay-client";
 
 const MAX_FILES = 2;
 const MAX_FEEDBACK_PROMPTS = 10; // stop auto-opening feedback after this many downloads
@@ -39,6 +41,46 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
   const [objectWidthCm, setObjectWidthCm] = useState("");
   const [tileMode, setTileMode] = useState(false);
   const [tileCount, setTileCount] = useState("6");
+  const [buyOpen, setBuyOpen] = useState(false);
+  // Print-ready downloads are unlocked per generation (one-off payment; Super Users are exempt).
+  const [unlocked, setUnlocked] = useState(unlimited);
+
+  useEffect(() => {
+    if (unlimited) return setUnlocked(true);
+    setUnlocked(false);
+    if (!requestId) return;
+    let alive = true;
+    fetch(`/api/payments/status?requestId=${encodeURIComponent(requestId)}`)
+      .then((r) => r.json())
+      .then((j) => alive && setUnlocked(!!j.unlocked))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [requestId, unlimited]);
+
+  /** Returns true if the download may proceed (already unlocked, or just paid for). */
+  async function ensureUnlocked(): Promise<boolean> {
+    if (unlimited || unlocked) return true;
+    if (!requestId) return false;
+    const r = await pay({ kind: "DOWNLOAD", requestId });
+    if (r.ok) {
+      setUnlocked(true);
+      setError(null);
+      return true;
+    }
+    if (!r.cancelled) setError(r.error);
+    return false;
+  }
+
+  async function onDownloadPng() {
+    if (!image || !(await ensureUnlocked())) return;
+    const a = document.createElement("a");
+    a.href = image;
+    a.download = "printartz.png";
+    a.click();
+    maybePromptFeedback();
+  }
 
   // Auto-open the feedback modal after a download, but only up to a lifetime cap
   // so we don't nag repeat users. A manual "Share feedback" button is always shown.
@@ -118,7 +160,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
 
   const [pdfBusy, setPdfBusy] = useState(false);
   async function onDownloadPdf() {
-    if (!image) return;
+    if (!image || !(await ensureUnlocked())) return;
     setPdfBusy(true);
     try {
       // V2: trim the surrounding whitespace so the artwork places at an accurate size.
@@ -145,7 +187,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
 
   // V3: compose a cutout sheet — tile N copies of the (trimmed) object at an exact size.
   async function onDownloadSheet() {
-    if (!image) return;
+    if (!image || !(await ensureUnlocked())) return;
     setPdfBusy(true);
     try {
       const trimmed = await trimWhitespace(image);
@@ -304,8 +346,13 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
             {loading ? "Generating… 🎨" : tileMode ? "Generate object ✨" : "Generate image ✨"}
           </Button>
           <span className="text-muted-foreground text-sm">
-            {unlimited ? "Super User — unlimited generations ✨" : `${remaining} free generation${remaining === 1 ? "" : "s"} left`}
+            {unlimited ? "Super User — unlimited generations ✨" : `${remaining} generation${remaining === 1 ? "" : "s"} left`}
           </span>
+          {!unlimited && (
+            <button type="button" onClick={() => setBuyOpen(true)} className="text-primary text-sm font-medium hover:underline">
+              {remaining <= 0 ? "Buy more →" : "Buy credits"}
+            </button>
+          )}
         </div>
 
         {error && <p className="text-destructive text-sm">{error}</p>}
@@ -390,12 +437,12 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                     disabled={pdfBusy}
                     className="w-full bg-gradient-to-r from-emerald-600 to-sky-600 text-white hover:from-emerald-500 hover:to-sky-500"
                   >
-                    {pdfBusy ? "Preparing…" : "Download cutout sheet PDF ↓"}
+                    {pdfBusy ? "Preparing…" : `Download cutout sheet PDF${unlocked ? "" : ` — ${formatInr(DOWNLOAD_UNLOCK_PAISE)}`} ↓`}
                   </Button>
                   <div className="text-center">
-                    <a href={image} download="printartz.png" onClick={maybePromptFeedback} className="text-muted-foreground text-sm hover:underline">
+                    <button type="button" onClick={onDownloadPng} className="text-muted-foreground text-sm hover:underline">
                       or download single PNG
-                    </a>
+                    </button>
                   </div>
                 </>
               ) : (
@@ -425,12 +472,12 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                     disabled={pdfBusy}
                     className="w-full bg-gradient-to-r from-emerald-600 to-sky-600 text-white hover:from-emerald-500 hover:to-sky-500"
                   >
-                    {pdfBusy ? "Preparing…" : `Download PDF (${PAPER_SIZES[paperSize as PaperSizeId].label}) ↓`}
+                    {pdfBusy ? "Preparing…" : `Download PDF (${PAPER_SIZES[paperSize as PaperSizeId].label})${unlocked ? "" : ` — ${formatInr(DOWNLOAD_UNLOCK_PAISE)}`} ↓`}
                   </Button>
                   <div className="text-center">
-                    <a href={image} download="printartz.png" onClick={maybePromptFeedback} className="text-muted-foreground text-sm hover:underline">
+                    <button type="button" onClick={onDownloadPng} className="text-muted-foreground text-sm hover:underline">
                       or download PNG preview
-                    </a>
+                    </button>
                   </div>
                   <p className="text-muted-foreground text-xs">
                     The PDF page is exactly {PAPER_SIZES[paperSize as PaperSizeId].widthMm}×{PAPER_SIZES[paperSize as PaperSizeId].heightMm} mm. Print at 100% / actual size and check the 100 mm ruler.
@@ -477,6 +524,15 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
     <Modal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} title="Share your feedback">
       <FeedbackForm projectRequestId={requestId} promptSummary={summary} />
     </Modal>
+    <BuyCreditsModal
+        open={buyOpen}
+        onClose={() => setBuyOpen(false)}
+        onPurchased={(added) => {
+          setRemaining((r) => r + added);
+          setError(null);
+          router.refresh();
+        }}
+      />
     </>
   );
 }

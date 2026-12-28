@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   // 3. Free-quota check.
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { freeGenerationsUsed: true, emailVerified: true, passwordHash: true, role: true },
+    select: { freeGenerationsUsed: true, paidCredits: true, emailVerified: true, passwordHash: true, role: true },
   });
   if (!user) return Response.json({ ok: false, error: "User not found." }, { status: 401 });
   const unlimited = user.role === "LEGEND";
@@ -77,9 +77,10 @@ export async function POST(req: Request) {
       { status: 403 },
     );
   }
-  if (!unlimited && user.freeGenerationsUsed >= FREE_GENERATION_QUOTA) {
+  const freeLeft = Math.max(0, FREE_GENERATION_QUOTA - user.freeGenerationsUsed);
+  if (!unlimited && freeLeft + user.paidCredits <= 0) {
     return Response.json(
-      { ok: false, error: "Free generation quota reached. Paid generation is coming soon.", remaining: 0 },
+      { ok: false, error: "You're out of generations. Buy a credit pack to continue.", remaining: 0, needsCredits: true },
       { status: 402 },
     );
   }
@@ -128,10 +129,15 @@ export async function POST(req: Request) {
     const updatedUser = await prisma.$transaction(async (tx) => {
       await tx.generationJob.update({ where: { id: job.id }, data: { status: "SUCCEEDED" } });
       await tx.projectRequest.update({ where: { id: projectRequest.id }, data: { status: "GENERATED" } });
+      // Spend a free generation first, then a purchased credit. LEGEND is never charged.
       return tx.user.update({
         where: { id: userId },
-        data: { freeGenerationsUsed: { increment: 1 } },
-        select: { freeGenerationsUsed: true },
+        data: unlimited
+          ? {}
+          : freeLeft > 0
+            ? { freeGenerationsUsed: { increment: 1 } }
+            : { paidCredits: { decrement: 1 } },
+        select: { freeGenerationsUsed: true, paidCredits: true },
       });
     });
 
@@ -142,7 +148,7 @@ export async function POST(req: Request) {
       summary: plan.summary || null,
       usedReferences: refs.length,
       unlimited,
-      remaining: Math.max(0, FREE_GENERATION_QUOTA - updatedUser.freeGenerationsUsed),
+      remaining: Math.max(0, FREE_GENERATION_QUOTA - updatedUser.freeGenerationsUsed) + updatedUser.paidCredits,
     });
   } catch (e) {
     await prisma.generationJob.update({

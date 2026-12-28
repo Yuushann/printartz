@@ -67,6 +67,7 @@ model User {
   passwordHash        String? // set only for email+password signups (null for OAuth)
   role                Role     @default(USER)
   freeGenerationsUsed Int      @default(0)
+  paidCredits         Int      @default(0) // purchased generations remaining
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -184,10 +185,19 @@ model GeneratedAsset {
   @@index([jobId])
 }
 
+enum PaymentKind {
+  CREDITS // buy a pack of generations
+  DOWNLOAD // unlock the print-ready download for one generation
+}
+
 model PaymentOrder {
   id             String        @id @default(cuid())
   userId         String
   razorpayOrderId String       @unique
+  razorpayPaymentId String?
+  kind           PaymentKind   @default(CREDITS)
+  credits        Int           @default(0) // credits granted when PAID (CREDITS kind)
+  projectRequestId String? // set for DOWNLOAD kind
   amount         Int // paise
   currency       String        @default("INR")
   status         PaymentStatus @default(CREATED)
@@ -197,6 +207,7 @@ model PaymentOrder {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([projectRequestId])
 }
 
 model Download {

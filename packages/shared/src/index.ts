@@ -43,6 +43,18 @@ export type StyleId = (typeof STYLES)[number]["id"];
 /** Free generations before paid usage kicks in. */
 export const FREE_GENERATION_QUOTA = 5;
 
+/** Credit packs (1 credit = 1 generation). Amounts in paise (INR x 100). */
+export const CREDIT_PACKS = [
+  { id: "pack10", credits: 10, amountPaise: 4900, label: "10 generations" },
+  { id: "pack30", credits: 30, amountPaise: 12900, label: "30 generations" },
+] as const;
+export type CreditPackId = (typeof CREDIT_PACKS)[number]["id"];
+
+/** One-off price to unlock the print-ready PDF/PNG download of one generation. */
+export const DOWNLOAD_UNLOCK_PAISE = 900;
+
+export const formatInr = (paise: number) => `₹${(paise / 100).toFixed(paise % 100 ? 2 : 0)}`;
+
 /** Zod schema for a project-generation request (early draft). */
 export const projectRequestSchema = z.object({
   instruction: z.string().min(3).max(4000),

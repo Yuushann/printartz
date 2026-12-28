@@ -12,6 +12,7 @@ export function ProfileMenu({
   image,
   used,
   quota,
+  credits = 0,
   unlimited = false,
 }: {
   name: string | null;
@@ -19,6 +20,7 @@ export function ProfileMenu({
   image: string | null;
   used: number;
   quota: number;
+  credits?: number;
   unlimited?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -27,7 +29,7 @@ export function ProfileMenu({
   const [draft, setDraft] = useState(name ?? "");
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const remaining = Math.max(0, quota - used);
+  const remaining = Math.max(0, quota - used) + credits;
   const display = currentName || email || "Account";
   const initial = (display[0] || "?").toUpperCase();
 
@@ -128,7 +130,7 @@ export function ProfileMenu({
             </div>
             <div className="bg-accent/50 rounded-xl border p-3 text-center">
               <p className="text-2xl font-bold">{unlimited ? "∞" : remaining}</p>
-              <p className="text-muted-foreground text-xs">{unlimited ? "Unlimited" : "Free left"}</p>
+              <p className="text-muted-foreground text-xs">{unlimited ? "Unlimited" : "Generations left"}</p>
             </div>
           </div>
 

@@ -17,12 +17,14 @@ export async function SiteHeader() {
 
   let used = 0;
   let unlimited = false;
+  let credits = 0;
   if (userId) {
     const row = await prisma.user.findUnique({
       where: { id: userId },
-      select: { freeGenerationsUsed: true, role: true },
+      select: { freeGenerationsUsed: true, paidCredits: true, role: true },
     });
     used = row?.freeGenerationsUsed ?? 0;
+    credits = row?.paidCredits ?? 0;
     unlimited = row?.role === "LEGEND";
   }
 
@@ -53,6 +55,7 @@ export async function SiteHeader() {
               image={user.image ?? null}
               used={used}
               quota={FREE_GENERATION_QUOTA}
+              credits={credits}
               unlimited={unlimited}
             />
           ) : (
