@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@printartz/shared", "@printartz/db", "@printartz/ai", "@printartz/rendering"],
   // Let Prisma's engine-free runtime (+ its WASM query compiler) load from
   // node_modules at runtime instead of being bundled.
-  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg"],
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "sharp"],
 };
 
 export default nextConfig;

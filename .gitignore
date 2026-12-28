@@ -26,3 +26,4 @@ downloaded_resources/
 
 # Private local credentials reference — never commit
 CREDENTIALS.local.md
+test-images/

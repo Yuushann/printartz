@@ -9,6 +9,8 @@ import {
 } from "@printartz/ai";
 import { projectRequestSchema, FREE_GENERATION_QUOTA } from "@printartz/shared";
 import { isEmailConfigured } from "@/lib/email";
+import { uploadFinal, downloadFinal } from "@/lib/storage";
+import { makePreview } from "@/lib/image-server";
 
 export const runtime = "nodejs";
 // Vercel Hobby caps function duration ~60s; Pro allows more. Image generation
@@ -60,6 +62,26 @@ export async function POST(req: Request) {
       return Response.json({ ok: false, error: "Each image must be under 6 MB." }, { status: 413 });
     }
     refs.push({ data: await file.arrayBuffer(), mime: file.type });
+  }
+
+  // Refinement: reuse the stored FULL-RES original of a previous generation as the
+  // reference (the browser only holds a reduced preview). Must belong to this user.
+  const refineOf = String(form.get("refineOf") ?? "");
+  if (refineOf) {
+    const prev = await prisma.generatedAsset.findFirst({
+      where: { kind: "FINAL", job: { projectRequest: { id: refineOf, userId } } },
+      orderBy: { createdAt: "desc" },
+      select: { storageKey: true },
+    });
+    if (prev) {
+      try {
+        const buf = await downloadFinal(prev.storageKey);
+        refs.unshift({ data: new Uint8Array(buf).buffer as ArrayBuffer, mime: "image/png" });
+        refs.splice(MAX_FILES);
+      } catch {
+        /* fall back to text-only refinement */
+      }
+    }
   }
 
   // 3. Free-quota check.
@@ -126,7 +148,14 @@ export async function POST(req: Request) {
         ? await generateImageWithReferences(plan.imagePrompt, refs, { textContent: plan.textContent || undefined, single })
         : await generateImageFromPrompt(plan.imagePrompt, { textContent: plan.textContent || undefined, single });
 
+    // Keep the full-resolution original server-side; the browser gets a reduced preview.
+    const original = Buffer.from(image.b64, "base64");
+    const storageKey = `${userId}/${projectRequest.id}.png`;
+    await uploadFinal(storageKey, original);
+    const preview = await makePreview(original);
+
     const updatedUser = await prisma.$transaction(async (tx) => {
+      await tx.generatedAsset.create({ data: { jobId: job.id, kind: "FINAL", storageKey } });
       await tx.generationJob.update({ where: { id: job.id }, data: { status: "SUCCEEDED" } });
       await tx.projectRequest.update({ where: { id: projectRequest.id }, data: { status: "GENERATED" } });
       // Spend a free generation first, then a purchased credit. LEGEND is never charged.
@@ -144,7 +173,7 @@ export async function POST(req: Request) {
     return Response.json({
       ok: true,
       requestId: projectRequest.id,
-      image: `data:image/png;base64,${image.b64}`,
+      image: `data:image/jpeg;base64,${preview.toString("base64")}`,
       summary: plan.summary || null,
       usedReferences: refs.length,
       unlimited,

@@ -4,8 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { PROJECT_CATEGORIES, PAPER_SIZES, STYLES, DOWNLOAD_UNLOCK_PAISE, formatInr, type PaperSizeId } from "@printartz/shared";
-import { renderPrintPdf, renderCutoutSheetPdf } from "@printartz/rendering";
-import { trimWhitespace } from "@/lib/trim-image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -73,15 +71,6 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
     return false;
   }
 
-  async function onDownloadPng() {
-    if (!image || !(await ensureUnlocked())) return;
-    const a = document.createElement("a");
-    a.href = image;
-    a.download = "printartz.png";
-    a.click();
-    maybePromptFeedback();
-  }
-
   // Auto-open the feedback modal after a download, but only up to a lifetime cap
   // so we don't nag repeat users. A manual "Share feedback" button is always shown.
   function maybePromptFeedback() {
@@ -112,7 +101,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
     });
   }
 
-  async function runGenerate(instructionText: string, referenceFiles: File[]) {
+  async function runGenerate(instructionText: string, referenceFiles: File[], refineOf?: string) {
     setLoading(true);
     setError(null);
     try {
@@ -123,6 +112,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
       if (style) fd.set("style", style);
       if (paperColor) fd.set("paperColor", paperColor);
       fd.set("single", tileMode ? "true" : "false");
+      if (refineOf) fd.set("refineOf", refineOf);
       referenceFiles.slice(0, MAX_FILES).forEach((f) => fd.append("images", f));
 
       const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -159,69 +149,54 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
   }
 
   const [pdfBusy, setPdfBusy] = useState(false);
-  async function onDownloadPdf() {
-    if (!image || !(await ensureUnlocked())) return;
-    setPdfBusy(true);
-    try {
-      // V2: trim the surrounding whitespace so the artwork places at an accurate size.
-      const trimmed = await trimWhitespace(image);
-      const widthCm = parseFloat(objectWidthCm);
-      const objectWidthMm = Number.isFinite(widthCm) && widthCm > 0 ? widthCm * 10 : undefined;
-      const pdf = await renderPrintPdf({
-        imageBytes: trimmed.bytes,
-        paperSizeId: paperSize as PaperSizeId,
-        objectWidthMm,
-      });
-      const blob = new Blob([pdf as BlobPart], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `printartz-${paperSize}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
-      maybePromptFeedback();
-    } finally {
-      setPdfBusy(false);
-    }
-  }
 
-  // V3: compose a cutout sheet — tile N copies of the (trimmed) object at an exact size.
-  async function onDownloadSheet() {
-    if (!image || !(await ensureUnlocked())) return;
+  /** Ask the server for the print-ready PDF (full-res original, rendered server-side). */
+  async function downloadFromServer(mode: "single" | "sheet") {
+    if (!image || !requestId || !(await ensureUnlocked())) return;
     setPdfBusy(true);
+    setError(null);
     try {
-      const trimmed = await trimWhitespace(image);
       const widthCm = parseFloat(objectWidthCm);
-      const objectWidthMm = Number.isFinite(widthCm) && widthCm > 0 ? widthCm * 10 : 60;
-      const count = Math.max(1, Math.min(200, parseInt(tileCount, 10) || 6));
-      const pdf = await renderCutoutSheetPdf({
-        imageBytes: trimmed.bytes,
-        paperSizeId: paperSize as PaperSizeId,
-        count,
-        objectWidthMm,
+      const res = await fetch("/api/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId,
+          mode,
+          paperSize,
+          widthCm: Number.isFinite(widthCm) && widthCm > 0 ? widthCm : undefined,
+          count: mode === "sheet" ? Math.max(1, Math.min(200, parseInt(tileCount, 10) || 6)) : undefined,
+        }),
       });
-      const blob = new Blob([pdf as BlobPart], { type: "application/pdf" });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        setError(j.error ?? "Could not prepare the download.");
+        return;
+      }
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `printartz-cutouts-${paperSize}.pdf`;
+      a.download = mode === "sheet" ? `printartz-cutouts-${paperSize}.pdf` : `printartz-${paperSize}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
       maybePromptFeedback();
+    } catch {
+      setError("Network error — please try again.");
     } finally {
       setPdfBusy(false);
     }
   }
+  const onDownloadPdf = () => downloadFromServer("single");
+  const onDownloadSheet = () => downloadFromServer("sheet");
 
   async function onRefine() {
     if (!image || refine.trim().length < 2) return;
-    // Feed the previous result back as the reference, plus the requested change.
-    const prevBlob = await (await fetch(image)).blob();
-    const prevFile = new File([prevBlob], "previous.png", { type: "image/png" });
+    // The server reuses the stored full-resolution original of this result as the reference.
     const combined =
       `${instruction}\n\nThis is a refinement of the attached previous result. ` +
       `Keep it largely the same but apply this change: ${refine.trim()}`;
-    const ok = await runGenerate(combined, [prevFile]);
+    const ok = await runGenerate(combined, [], requestId ?? undefined);
     if (ok) setRefine("");
   }
 
@@ -384,6 +359,10 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                 unoptimized
                 className="w-full rounded-lg border"
               />
+              <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                ℹ️ This preview is a reduced-quality image so it loads fast. Your downloaded print-ready PDF is
+                full resolution — much sharper and at the exact paper size.
+              </p>
             </div>
           )}
           {!loading && !image && (
@@ -439,11 +418,6 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                   >
                     {pdfBusy ? "Preparing…" : `Download cutout sheet PDF${unlocked ? "" : ` — ${formatInr(DOWNLOAD_UNLOCK_PAISE)}`} ↓`}
                   </Button>
-                  <div className="text-center">
-                    <button type="button" onClick={onDownloadPng} className="text-muted-foreground text-sm hover:underline">
-                      or download single PNG
-                    </button>
-                  </div>
                 </>
               ) : (
                 <>
@@ -474,11 +448,6 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                   >
                     {pdfBusy ? "Preparing…" : `Download PDF (${PAPER_SIZES[paperSize as PaperSizeId].label})${unlocked ? "" : ` — ${formatInr(DOWNLOAD_UNLOCK_PAISE)}`} ↓`}
                   </Button>
-                  <div className="text-center">
-                    <button type="button" onClick={onDownloadPng} className="text-muted-foreground text-sm hover:underline">
-                      or download PNG preview
-                    </button>
-                  </div>
                   <p className="text-muted-foreground text-xs">
                     The PDF page is exactly {PAPER_SIZES[paperSize as PaperSizeId].widthMm}×{PAPER_SIZES[paperSize as PaperSizeId].heightMm} mm. Print at 100% / actual size and check the 100 mm ruler.
                   </p>
