@@ -38,8 +38,8 @@ function requireKey(): string {
 }
 
 /**
- * gpt-image-1 render quality. Env-tunable (no redeploy) via AI_IMAGE_QUALITY:
- * "low" (~$0.01, crude) | "medium" (~$0.04, good — default) | "high" (~$0.17, best).
+ * image render quality. Env-tunable (no redeploy) via AI_IMAGE_QUALITY:
+ * "low" (~$0.005, decent) | "medium" (~$0.04, default) | "high" (priciest).
  */
 function imageQuality(): string {
   const q = (process.env.AI_IMAGE_QUALITY || "medium").toLowerCase();
@@ -139,7 +139,7 @@ export async function generateImageFromPrompt(
   opts?: { textContent?: string; size?: string; single?: boolean },
 ): Promise<GeneratedImage> {
   const apiKey = requireKey();
-  const model = process.env.AI_IMAGE_MODEL || "gpt-image-1";
+  const model = process.env.AI_IMAGE_MODEL || "gpt-image-2";
   const prompt = hardenImagePrompt(imagePrompt, opts?.textContent, opts?.single);
 
   const res = await fetch(OPENAI_IMAGES_URL, {
@@ -174,7 +174,7 @@ export async function generateImageWithReferences(
   opts?: { textContent?: string; size?: string; single?: boolean },
 ): Promise<GeneratedImage> {
   const apiKey = requireKey();
-  const model = process.env.AI_IMAGE_MODEL || "gpt-image-1";
+  const model = process.env.AI_IMAGE_MODEL || "gpt-image-2";
   const prompt =
     "Using the uploaded reference image(s) as a guide for the subject, layout and proportions, produce a clean printable version. " +
     hardenImagePrompt(imagePrompt, opts?.textContent, opts?.single);

@@ -53,8 +53,8 @@ services:
       - key: AI_TEXT_MODEL
         value: gpt-4o-mini
       - key: AI_IMAGE_MODEL
-        value: gpt-image-1
-      - key: AI_IMAGE_QUALITY # low (~$0.01) | medium (~$0.04) | high (~$0.17)
+        value: gpt-image-2
+      - key: AI_IMAGE_QUALITY # gpt-image-2: low (~$0.005) | medium (~$0.04) | high (~$0.15+)
         value: medium
       # --- Public app URL ---
       - key: NEXT_PUBLIC_APP_URL # e.g. https://printartz.co.in
