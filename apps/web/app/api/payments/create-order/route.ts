@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { prisma } from "@printartz/db";
 import { CREDIT_PACKS, DOWNLOAD_UNLOCK_PAISE } from "@printartz/shared";
 import { createRazorpayOrder } from "@/lib/razorpay";
+import { rateLimit, tooMany } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,9 @@ export async function POST(req: Request) {
   const session = await auth();
   const userId = (session?.user as { id?: string } | undefined)?.id;
   if (!userId) return Response.json({ ok: false, error: "Please sign in first." }, { status: 401 });
+
+  const rl = rateLimit(`pay:${userId}`, 12, 10 * 60_000);
+  if (!rl.ok) return tooMany(rl.retryAfterSec, "payment attempts");
 
   const body = (await req.json().catch(() => ({}))) as { kind?: string; packId?: string; requestId?: string };
 

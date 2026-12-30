@@ -12,6 +12,7 @@ import { projectRequestSchema, FREE_GENERATION_QUOTA } from "@printartz/shared";
 import { isEmailConfigured } from "@/lib/email";
 import { uploadFinal, downloadFinal } from "@/lib/storage";
 import { makePreview } from "@/lib/image-server";
+import { rateLimit, tooMany, tryAcquire, release } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 // Vercel Hobby caps function duration ~60s; Pro allows more. Image generation
@@ -28,7 +29,20 @@ export async function POST(req: Request) {
   if (!userId) {
     return Response.json({ ok: false, error: "Please sign in first." }, { status: 401 });
   }
+  // Cost/abuse protection: max 8 generations per 10 min, one at a time per user.
+  const rl = rateLimit(`gen:${userId}`, 8, 10 * 60_000);
+  if (!rl.ok) return tooMany(rl.retryAfterSec, "generation requests");
+  if (!tryAcquire(`gen:${userId}`)) {
+    return Response.json({ ok: false, error: "Your previous image is still being generated — please wait for it to finish." }, { status: 429 });
+  }
+  try {
+    return await generate(req, userId);
+  } finally {
+    release(`gen:${userId}`);
+  }
+}
 
+async function generate(req: Request, userId: string): Promise<Response> {
   // 2. Parse multipart form (fields + optional reference images).
   let form: FormData;
   try {
@@ -135,6 +149,7 @@ export async function POST(req: Request) {
       ...parsed.data,
       category: plan.category ?? parsed.data.category,
       imagePrompt: plan.imagePrompt ?? null,
+      single,
       status: "GENERATING",
     },
   });

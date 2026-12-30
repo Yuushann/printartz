@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SITE } from "@printartz/shared";
 import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
 import { ScrollMotionGuard } from "@/components/scroll-motion-guard";
 import "./globals.css";
 
@@ -25,6 +26,7 @@ export default function RootLayout({
         <ScrollMotionGuard />
         <SiteHeader />
         {children}
+        <SiteFooter />
       </body>
     </html>
   );

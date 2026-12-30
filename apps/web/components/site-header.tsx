@@ -43,6 +43,11 @@ export async function SiteHeader() {
             >
               Examples
             </Link>
+            {user && (
+              <Link href="/projects" className="text-muted-foreground text-sm font-medium hover:text-foreground">
+                My projects
+              </Link>
+            )}
             <ContactButton />
             <HelpButton />
             <ReviewsButton />

@@ -4,6 +4,7 @@ import { PAPER_SIZES, type PaperSizeId } from "@printartz/shared";
 import { renderPrintPdf, renderCutoutSheetPdf } from "@printartz/rendering";
 import { downloadFinal } from "@/lib/storage";
 import { trimWhitespace } from "@/lib/image-server";
+import { rateLimit, tooMany } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -17,6 +18,9 @@ export async function POST(req: Request) {
   const session = await auth();
   const userId = (session?.user as { id?: string } | undefined)?.id;
   if (!userId) return Response.json({ ok: false, error: "Please sign in first." }, { status: 401 });
+
+  const rl = rateLimit(`dl:${userId}`, 30, 10 * 60_000);
+  if (!rl.ok) return tooMany(rl.retryAfterSec, "downloads");
 
   const b = (await req.json().catch(() => ({}))) as {
     requestId?: string;

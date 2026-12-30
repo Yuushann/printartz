@@ -1,6 +1,21 @@
 import { z } from "zod";
 
 /** Site-wide constants. */
+/**
+ * Legal/operator details shown on the Terms, Privacy, Refund and Contact pages.
+ * EDIT THESE before applying for Razorpay KYC / going live — they must match the
+ * name and address on your KYC documents.
+ */
+export const LEGAL = {
+  operatorName: "[Your full legal name or registered business name]",
+  operatorType: "an individual / sole proprietor", // e.g. "a sole proprietorship", "a registered company"
+  address: "[Street address, City, State, PIN code, India]",
+  phone: "[Optional contact phone number]",
+  grievanceOfficer: "[Your name]", // required by Indian IT Rules / DPDP Act
+  jurisdictionCity: "[Your city]", // courts with jurisdiction
+  lastUpdated: "30 December 2026",
+} as const;
+
 export const SITE = {
   name: "PrintArtZ",
   domain: "printartz.co.in",

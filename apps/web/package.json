@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "start:local": "dotenv -e ../../.env.local -- next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

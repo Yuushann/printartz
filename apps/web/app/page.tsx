@@ -139,9 +139,6 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="text-muted-foreground border-t py-8 text-center text-sm">
-          {SITE.name} · {SITE.domain} · {SITE.supportEmail}
-        </footer>
       </main>
     </div>
   );

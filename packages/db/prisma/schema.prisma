@@ -126,6 +126,7 @@ model ProjectRequest {
   paperSize   String
   style       String?
   paperColor  String?
+  single      Boolean       @default(false) // generated as one object for a tiled cutout sheet
   status      ProjectStatus @default(DRAFT)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
