@@ -101,7 +101,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
     });
   }
 
-  async function runGenerate(instructionText: string, referenceFiles: File[], refineOf?: string) {
+  async function runGenerate(instructionText: string, referenceFiles: File[], refine?: { of: string; change: string }) {
     setLoading(true);
     setError(null);
     try {
@@ -112,7 +112,10 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
       if (style) fd.set("style", style);
       if (paperColor) fd.set("paperColor", paperColor);
       fd.set("single", tileMode ? "true" : "false");
-      if (refineOf) fd.set("refineOf", refineOf);
+      if (refine) {
+        fd.set("refineOf", refine.of);
+        fd.set("refineChange", refine.change);
+      }
       referenceFiles.slice(0, MAX_FILES).forEach((f) => fd.append("images", f));
 
       const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -192,11 +195,8 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
 
   async function onRefine() {
     if (!image || refine.trim().length < 2) return;
-    // The server reuses the stored full-resolution original of this result as the reference.
-    const combined =
-      `${instruction}\n\nThis is a refinement of the attached previous result. ` +
-      `Keep it largely the same but apply this change: ${refine.trim()}`;
-    const ok = await runGenerate(combined, [], requestId ?? undefined);
+    // The server edits the previous prompt with this change (and reuses the stored original when sensible).
+    const ok = await runGenerate(instruction, [], requestId ? { of: requestId, change: refine.trim() } : undefined);
     if (ok) setRefine("");
   }
 
@@ -471,7 +471,7 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
                   </Button>
                 </div>
                 <p className="text-muted-foreground mt-2 text-xs">
-                  Regenerates using this image as the reference. Uses one generation.
+                  Applies your change to the previous result. Uses one generation.
                 </p>
               </div>
 

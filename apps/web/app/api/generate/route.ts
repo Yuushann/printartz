@@ -6,6 +6,7 @@ import {
   generateImageWithReferences,
   REJECTION_MESSAGE,
   type ReferenceImage,
+  type Refinement,
 } from "@printartz/ai";
 import { projectRequestSchema, FREE_GENERATION_QUOTA } from "@printartz/shared";
 import { isEmailConfigured } from "@/lib/email";
@@ -67,21 +68,21 @@ export async function POST(req: Request) {
   // Refinement: reuse the stored FULL-RES original of a previous generation as the
   // reference (the browser only holds a reduced preview). Must belong to this user.
   const refineOf = String(form.get("refineOf") ?? "");
-  if (refineOf) {
+  const refineChange = String(form.get("refineChange") ?? "").trim();
+  let refinement: Refinement | undefined;
+  let prevStorageKey: string | undefined;
+  if (refineOf && refineChange) {
+    const prevReq = await prisma.projectRequest.findFirst({
+      where: { id: refineOf, userId },
+      select: { imagePrompt: true },
+    });
+    if (prevReq?.imagePrompt) refinement = { previousPrompt: prevReq.imagePrompt, change: refineChange };
     const prev = await prisma.generatedAsset.findFirst({
-      where: { kind: "FINAL", job: { projectRequest: { id: refineOf, userId } } },
+      where: { kind: "FINAL", job: { projectRequestId: refineOf, projectRequest: { userId } } },
       orderBy: { createdAt: "desc" },
       select: { storageKey: true },
     });
-    if (prev) {
-      try {
-        const buf = await downloadFinal(prev.storageKey);
-        refs.unshift({ data: new Uint8Array(buf).buffer as ArrayBuffer, mime: "image/png" });
-        refs.splice(MAX_FILES);
-      } catch {
-        /* fall back to text-only refinement */
-      }
-    }
+    prevStorageKey = prev?.storageKey;
   }
 
   // 3. Free-quota check.
@@ -110,7 +111,7 @@ export async function POST(req: Request) {
   // 4. Guardrail + prompt planning. Rejections don't cost quota.
   let plan;
   try {
-    plan = await planRequest(parsed.data);
+    plan = await planRequest(parsed.data, refinement);
   } catch (e) {
     return Response.json(
       { ok: false, error: e instanceof Error ? e.message : "Could not analyze request." },
@@ -143,10 +144,21 @@ export async function POST(req: Request) {
 
   // 6. Generate (with references if provided). Charge quota only on success.
   try {
+    // Small tweaks reuse the previous full-res image as the reference; a full restyle
+    // (e.g. line-art -> realistic colour) starts fresh, otherwise the old look sticks.
+    if (refinement && prevStorageKey && plan.keepLayout !== false) {
+      try {
+        const buf = await downloadFinal(prevStorageKey);
+        refs.unshift({ data: new Uint8Array(buf).buffer as ArrayBuffer, mime: "image/png" });
+        refs.splice(MAX_FILES);
+      } catch {
+        /* fall back to text-only refinement */
+      }
+    }
     const image =
       refs.length > 0
-        ? await generateImageWithReferences(plan.imagePrompt, refs, { textContent: plan.textContent || undefined, single })
-        : await generateImageFromPrompt(plan.imagePrompt, { textContent: plan.textContent || undefined, single });
+        ? await generateImageWithReferences(plan.imagePrompt, refs, { textContent: plan.textContent || undefined, single, renderMode: plan.renderMode })
+        : await generateImageFromPrompt(plan.imagePrompt, { textContent: plan.textContent || undefined, single, renderMode: plan.renderMode });
 
     // Keep the full-resolution original server-side; the browser gets a reduced preview.
     const original = Buffer.from(image.b64, "base64");

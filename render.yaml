@@ -51,7 +51,7 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: AI_TEXT_MODEL
-        value: gpt-4o-mini
+        value: gpt-5.4-mini
       - key: AI_IMAGE_MODEL
         value: gpt-image-2
       - key: AI_IMAGE_QUALITY # gpt-image-2: low (~$0.005) | medium (~$0.04) | high (~$0.15+)
