@@ -90,8 +90,9 @@
           <div class="note">
             <strong>Env var reference</strong> (values are in <code>.env.local</code>):
             <code>DATABASE_URL</code>, <code>DIRECT_URL</code> (Supabase) ·
-            <code>OPENAI_API_KEY</code>, <code>AI_TEXT_MODEL=gpt-4o-mini</code>,
-            <code>AI_IMAGE_MODEL=gpt-image-1</code>, <code>AI_IMAGE_QUALITY=medium</code> (OpenAI) ·
+            <code>OPENAI_API_KEY</code>, <code>AI_TEXT_MODEL=gpt-5.4-mini</code>,
+            <code>AI_IMAGE_MODEL=gpt-image-2</code>, <code>AI_IMAGE_QUALITY=medium</code> (OpenAI) ·
+            <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>SUPABASE_SERVICE_ROLE_KEY</code> (Storage) ·
             <code>AUTH_SECRET</code>, <code>NEXTAUTH_URL</code>, <code>AUTH_URL</code>,
             <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> (auth) ·
             <code>EMAIL_PROVIDER_API_KEY</code>, <code>EMAIL_FROM</code> (Resend) ·
@@ -128,7 +129,7 @@
                 </li>
                 <li>Apply the schema: <code>pnpm db:push</code> (from repo root; loads <code>.env.local</code>). Inspect data in <strong>Table Editor</strong> or <code>pnpm db:studio</code>.</li>
               </ol>
-              <p class="muted"><strong>Gotchas:</strong> Free tier auto-pauses after ~7 days idle — resume in the dashboard. After a pause the pooler host can migrate (<code>aws-0-…</code> → <code>aws-1-…</code>); if connections fail, re-copy the strings from the Connect modal. On Windows/ARM64 we use Prisma's engine-free client (<code>provider="prisma-client"</code>, <code>engineType="client"</code>) + <code>@prisma/adapter-pg</code> because the classic Rust query engine has no arm64 build.</p>
+              <p class="muted"><strong>Gotchas:</strong> Free tier auto-pauses after ~7 days idle — resume in the dashboard (a project paused ~90+ days may not be restorable; ours sat paused 100+ days once, which is why the keep-alive below exists). <strong>Storage:</strong> full-res originals live in a <em>private</em> bucket <code>printartz-finals</code> (created automatically by <code>apps/web/lib/storage.ts</code> using the service-role key — server only, never expose it). After a pause the pooler host can migrate (<code>aws-0-…</code> → <code>aws-1-…</code>); if connections fail, re-copy the strings from the Connect modal. On Windows/ARM64 we use Prisma's engine-free client (<code>provider="prisma-client"</code>, <code>engineType="client"</code>) + <code>@prisma/adapter-pg</code> because the classic Rust query engine has no arm64 build.</p>
             </div>
           </div>
 
@@ -138,10 +139,10 @@
               <ol>
                 <li>Create an account + a <strong>project</strong>; add billing.</li>
                 <li><strong>API keys</strong> → create a project key (<code>sk-proj-…</code>) → <code>OPENAI_API_KEY</code>.</li>
-                <li>Set models in <code>.env.local</code>: <code>AI_TEXT_MODEL=gpt-4o-mini</code>, <code>AI_IMAGE_MODEL=gpt-image-1</code>, <code>AI_IMAGE_QUALITY=medium</code> (low ≈ $0.01 / medium ≈ $0.04 / high ≈ $0.17 per image).</li>
+                <li>Set models in <code>.env.local</code>: <code>AI_TEXT_MODEL=gpt-5.4-mini</code>, <code>AI_IMAGE_MODEL=gpt-image-2</code>, <code>AI_IMAGE_QUALITY=medium</code> (low ≈ $0.01 / medium ≈ $0.04 / high ≈ $0.17 per image).</li>
                 <li><strong>Settings → Limits</strong> → set a monthly hard cap (we use <strong>$10/mo</strong>, alerts at $8/$10).</li>
               </ol>
-              <p class="muted"><strong>Gotcha:</strong> this account has NO DALL·E access — image models are <code>gpt-image-1</code> / <code>gpt-image-1-mini</code>. Transparent die-cut art needs quality ≥ medium + a "die-cut sticker, isolated on transparent background" prompt.</p>
+              <p class="muted"><strong>Gotcha:</strong> this account has NO DALL·E access, and OpenAI <strong>retired</strong> <code>gpt-image-1</code> / <code>gpt-image-1-mini</code> — we now use <code>gpt-image-2</code> (planner: <code>gpt-5.4-mini</code>). Transparent die-cut art needs quality ≥ medium + a "die-cut sticker, isolated on transparent background" prompt.</p>
             </div>
           </div>
 
@@ -223,10 +224,10 @@
               <p><strong>URL:</strong> <a href="https://dashboard.razorpay.com">dashboard.razorpay.com</a>.</p>
               <ol>
                 <li>Sign up → stay in <strong>Test mode</strong>. <strong>Settings → API Keys → Generate</strong> → <code>RAZORPAY_KEY_ID</code> (<code>rzp_test_…</code>) + <code>RAZORPAY_KEY_SECRET</code>.</li>
-                <li>Webhooks (later, once a public URL exists): create a webhook → set <code>RAZORPAY_WEBHOOK_SECRET</code>.</li>
+                <li><strong>Settings → Webhooks → Add</strong>: URL <code>https://printartz.co.in/api/payments/webhook</code>, event <code>payment.captured</code>, and a secret of your choosing → <code>RAZORPAY_WEBHOOK_SECRET</code>.</li>
                 <li>For LIVE payments: complete business/bank/PAN KYC to get live keys.</li>
               </ol>
-              <p class="muted"><strong>Status:</strong> test keys stored; the payment flow itself is not built yet (next task).</p>
+              <p class="muted"><strong>Status:</strong> flow is built and working in <strong>test mode</strong>: credit packs (₹49/10, ₹129/30) + ₹9 per-generation download unlock. <strong>Test-mode tips:</strong> international cards are rejected without KYC — pay with netbanking "Success" or UPI <code>success@razorpay</code>. <strong>Gotcha:</strong> a <code>payment.failed</code> event must not end checkout — the user can retry in the same Razorpay window.</p>
             </div>
           </div>
 
@@ -236,7 +237,18 @@
               <ol>
                 <li>Sign up (free). <strong>+ New monitor</strong> → Type <strong>HTTP(s)</strong>, Name <code>PrintArtZ</code>, URL <code>https://printartz.co.in/api/health</code>, interval <strong>5 minutes</strong> → Create.</li>
               </ol>
-              <p class="muted"><strong>Why:</strong> Render's free service sleeps after ~15 min idle; a 5-minute ping to the lightweight <code>/api/health</code> keeps it awake (and gives free uptime alerts). Uses ~730 of 750 free instance-hours/mo — fits one service.</p>
+              <p class="muted"><strong>Why:</strong> Render's free service sleeps after ~15 min idle; a 5-minute ping to the lightweight <code>/api/health</code> keeps it awake (it does not touch the DB — see the GitHub Actions keep-alive for that) (and gives free uptime alerts). Uses ~730 of 750 free instance-hours/mo — fits one service.</p>
+            </div>
+          </div>
+
+          <div class="qa"><button><span><span class="lvl basic">Uptime</span>GitHub Actions keep-alive — stop Supabase pausing</span><span class="chev">▶</span></button>
+            <div class="body">
+              <p><strong>File:</strong> <code>.github/workflows/keepalive.yml</code> (no extra account or secret needed).</p>
+              <ol>
+                <li>Runs on a cron every 3 days (<code>17 3 */3 * *</code>) and via <strong>Actions → Keep-alive → Run workflow</strong>.</li>
+                <li>It <code>curl</code>s <code>https://printartz.co.in/api/health/db</code> with retries (covers a Render cold start). That route runs <code>SELECT 1</code> through Prisma, which counts as database activity.</li>
+              </ol>
+              <p class="muted"><strong>Why:</strong> Supabase free projects pause after ~7 days idle and can only be restored for ~90 days. <code>/api/health</code> (UptimeRobot, 5 min) keeps <em>Render</em> warm but does not touch the DB; <code>/api/health/db</code> does.</p>
             </div>
           </div>
         </section>
@@ -261,24 +273,33 @@
 │  │  ├─ create/page.tsx          # /create (server): auth gate → &lt;CreateForm/&gt;
 │  │  ├─ login/page.tsx           # sign in / create account (client)
 │  │  ├─ gallery/page.tsx         # examples
+│  │  ├─ projects/page.tsx        # "My projects": your past generations
+│  │  ├─ terms/ privacy/ refund/ contact/   # legal pages (LEGAL in packages/shared)
 │  │  ├─ verify/route.ts          # email verification link target
 │  │  └─ api/
 │  │     ├─ auth/[...nextauth]/route.ts   # Auth.js endpoints
-│  │     ├─ generate/route.ts     # ⭐ the core: prompt → image
+│  │     ├─ generate/route.ts     # ⭐ the core: prompt → image (+ private storage, preview)
+│  │     ├─ download/route.ts     # server-side PDF (auth + ownership + paid unlock)
+│  │     ├─ projects/[id]/preview/route.ts  # owner-only preview of a past project
+│  │     ├─ payments/             # create-order, verify, webhook, status (Razorpay)
 │  │     ├─ signup/route.ts       # email+password signup
 │  │     ├─ feedback/route.ts     # save a review
 │  │     ├─ reviews/route.ts      # list reviews / guest review
 │  │     ├─ profile/route.ts      # rename
-│  │     └─ health/route.ts       # keep-warm ping
+│  │     └─ health/
+│  │        ├─ route.ts           # keep-warm ping (Render)
+│  │        └─ db/route.ts        # SELECT 1 — keeps Supabase from pausing
 │  ├─ auth.ts                     # NextAuth config (JWT, Google + password)
 │  ├─ components/                 # create-form, site-header, modals, …
-│  ├─ lib/                        # email.ts, trim-image.ts, utils.ts
+│  ├─ lib/                        # email, storage (Supabase REST), image-server (sharp),
+│  │                              # razorpay (server), razorpay-client, rate-limit, utils
 │  └─ next.config.ts              # transpilePackages, serverExternalPackages
 ├─ packages/
 │  ├─ shared/   # constants + zod schema (paper sizes, categories, quota)
 │  ├─ db/       # Prisma schema + the engine-free client singleton
-│  ├─ ai/       # OpenAI calls: planRequest + image generation
+│  ├─ ai/       # OpenAI calls: planRequest (renderMode/keepLayout) + image generation
 │  └─ rendering/# pdf-lib: renderPrintPdf + renderCutoutSheetPdf
+├─ .github/workflows/  # ci.yml + keepalive.yml (pings /api/health/db every 3 days)
 ├─ render.yaml  # Render Blueprint (build/start/branch/env)
 └─ pnpm-workspace.yaml</code></pre>
           <div class="note">
@@ -369,23 +390,25 @@ category: "cutout"   paperSize: "a4"   style: ""   (no sample images)</code></pr
           <div class="vflow">
             <div class="vnode"><div class="t">CreateForm.onSubmit → runGenerate()</div><div class="d">components/create-form.tsx builds FormData and POSTs to /api/generate.</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">POST /api/generate → auth()</div><div class="d">Reject 401 if not signed in. Gets userId from the JWT.</div></div>
+            <div class="vnode"><div class="t">POST /api/generate → auth() + rate limit</div><div class="d">Reject 401 if not signed in. Gets userId from the JWT. lib/rate-limit.ts allows 8 requests / 10 min and one in-flight generation per user (else 429).</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">Validate + gates</div><div class="d">Zod (projectRequestSchema) checks input. Then: email-verified? quota left? (role=LEGEND ⇒ unlimited).</div></div>
+            <div class="vnode"><div class="t">Validate + gates</div><div class="d">Zod (projectRequestSchema) checks input. Then: email-verified? free quota + paidCredits left? (role=LEGEND ⇒ unlimited; none left ⇒ 402 "buy credits").</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">planRequest() — gpt-4o-mini</div><div class="d">packages/ai: guardrails junk AND extracts a clean visual prompt + summary.</div></div>
+            <div class="vnode"><div class="t">planRequest() — gpt-5.4-mini</div><div class="d">packages/ai: guardrails junk (generic objects allowed; named characters/brands rejected) AND extracts a clean visual prompt, a renderMode (color-realistic / color-cartoon / line-art) and keepLayout. On a refinement it receives refineOf + refineChange and edits the previous prompt.</div></div>
             <div class="vconn"></div>
             <div class="vnode"><div class="t">Write to DB (Prisma)</div><div class="d">Create ProjectRequest (status GENERATING, stores imagePrompt) + GenerationJob (RUNNING).</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">generateImageFromPrompt() — gpt-image-1</div><div class="d">packages/ai hardens the prompt and calls OpenAI images API → base64 PNG.</div></div>
+            <div class="vnode"><div class="t">generateImageFromPrompt() — gpt-image-2</div><div class="d">packages/ai hardens the prompt (per renderMode) and calls the OpenAI images API → base64 PNG. Small refinements pass the previous stored original as a reference image.</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">Transaction: finalize</div><div class="d">Job→SUCCEEDED, Request→GENERATED, User.freeGenerationsUsed += 1 (atomic).</div></div>
+            <div class="vnode"><div class="t">Save the original (private)</div><div class="d">lib/storage.ts uploads the full-res PNG to Supabase bucket printartz-finals at &lt;userId&gt;/&lt;requestId&gt;.png; makePreview() (sharp) builds a 640px JPEG.</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">Response → preview</div><div class="d">Returns { image: dataURL, summary, requestId, remaining }. CreateForm shows it + router.refresh() updates the header count.</div></div>
+            <div class="vnode"><div class="t">Transaction: finalize</div><div class="d">GeneratedAsset(FINAL) created, Job→SUCCEEDED, Request→GENERATED, and one generation is spent: freeGenerationsUsed += 1 first, else paidCredits −= 1 (atomic; LEGEND never charged).</div></div>
+            <div class="vconn"></div>
+            <div class="vnode"><div class="t">Response → preview</div><div class="d">Returns { image: reduced JPEG dataURL, summary, requestId, remaining }. CreateForm shows it with a "preview only" note + router.refresh() updates the header count.</div></div>
           </div>
           <p class="lead">What the planner turns the messy message into (it ignores the stick/bows):</p>
 <pre><code>// planRequest() output (RequestPlan)
-{ allowed: true, category: "chart",
+{ allowed: true, category: "chart", renderMode: "color-cartoon", keepLayout: true,
   imagePrompt: "a diamond kite outline in three horizontal bands — saffron,
                 white, green — with a navy Ashoka Chakra (24 spokes) centred…",
   textContent: "", summary: "A tricolour kite with the Ashoka Chakra" }</code></pre>
@@ -394,34 +417,50 @@ category: "cutout"   paperSize: "a4"   style: ""   (no sample images)</code></pr
 const userId = session?.user?.id; if (!userId) return 401;
 const parsed = projectRequestSchema.safeParse(fields);   // 2. validate (zod, from @printartz/shared)
 const user = await prisma.user.findUnique({ where:{id:userId},
-  select:{ freeGenerationsUsed:true, emailVerified:true, passwordHash:true, role:true }});
-// 3. gates: verify email (if configured) + quota (skip if role === "LEGEND")
-const plan = await planRequest(parsed.data);        // 4. guardrail + prompt (gpt-4o-mini)
+  select:{ freeGenerationsUsed:true, paidCredits:true, emailVerified:true, passwordHash:true, role:true }});
+// 3. gates: verify email (if configured) + free quota + paidCredits (skip if role === "LEGEND")
+const plan = await planRequest(parsed.data, refinement);  // 4. guardrail + prompt (gpt-5.4-mini)
 const projectRequest = await prisma.projectRequest.create({ data:{ userId, ...parsed.data,
   imagePrompt: plan.imagePrompt, status:"GENERATING" }});          // 5. persist
 const job = await prisma.generationJob.create({ data:{ projectRequestId: projectRequest.id, status:"RUNNING" }});
-const image = await generateImageFromPrompt(plan.imagePrompt, { single });   // 6. draw (gpt-image-1)
-await prisma.$transaction(async (tx) =&gt; {            // 7. finalize atomically
+const image = await generateImageFromPrompt(plan.imagePrompt, { single, renderMode: plan.renderMode }); // 6. draw (gpt-image-2)
+await uploadFinal(storageKey, original);              // 7. full-res original → private bucket
+const preview = await makePreview(original);          //    640px JPEG for the browser
+await prisma.$transaction(async (tx) =&gt; {            // 8. finalize atomically
+  await tx.generatedAsset.create({ data:{ jobId: job.id, kind:"FINAL", storageKey } });
   await tx.generationJob.update({ where:{id:job.id}, data:{status:"SUCCEEDED"} });
   await tx.projectRequest.update({ where:{id:projectRequest.id}, data:{status:"GENERATED"} });
-  return tx.user.update({ where:{id:userId}, data:{ freeGenerationsUsed:{ increment:1 } }});
+  return tx.user.update({ where:{id:userId}, data: freeLeft &gt; 0
+    ? { freeGenerationsUsed:{ increment:1 } } : { paidCredits:{ decrement:1 } } });
 });
-return Response.json({ ok:true, requestId: projectRequest.id, image:`data:image/png;base64,${image.b64}`, summary: plan.summary });</code></pre>
+return Response.json({ ok:true, requestId: projectRequest.id, image:`data:image/jpeg;base64,${preview.toString("base64")}`, summary: plan.summary });</code></pre>
 
-          <h2>🖨️ Flow 6 — download &amp; the renderer (client-side)</h2>
+          <h2>🖨️ Flow 6 — unlock, download &amp; the renderer (server-side)</h2>
           <p class="lead">
-            The AI only draws the artwork; <strong>our code controls the physical geometry</strong>. On download,
-            the browser trims the whitespace and lays it out at exact millimetre sizes with <code>pdf-lib</code>.
+            The AI only draws the artwork; <strong>our code controls the physical geometry</strong>. The browser
+            never holds the full-resolution image — only a reduced preview. A print-ready PDF is built on the
+            <strong>server</strong>, after the download is paid for (₹9 per generation) or if you are a <code>LEGEND</code>.
           </p>
           <div class="vflow">
-            <div class="vnode"><div class="t">Click "Download PDF"</div><div class="d">create-form.tsx onDownloadPdf/onDownloadSheet.</div></div>
+            <div class="vnode"><div class="t">Click "Download PDF"</div><div class="d">create-form.tsx checks /api/payments/status?requestId=… — if not unlocked, opens Razorpay for the ₹9 unlock (skipped if already unlocked).</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">trimWhitespace() (canvas)</div><div class="d">lib/trim-image.ts finds the artwork's tight bounding box and crops the padding.</div></div>
+            <div class="vnode"><div class="t">Razorpay checkout → verify + webhook</div><div class="d">/api/payments/create-order makes a DOWNLOAD PaymentOrder; on success /api/payments/verify (HMAC check) and the webhook both call the idempotent fulfillOrder() → status PAID.</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">renderPrintPdf / renderCutoutSheetPdf</div><div class="d">packages/rendering places it at exact mm (mm→pt = ×72/25.4). V3 tiles N copies in a grid across pages.</div></div>
+            <div class="vnode"><div class="t">POST /api/download</div><div class="d">auth() → does this user own the request? → PAID DOWNLOAD order exists (or role LEGEND)? else 402.</div></div>
             <div class="vconn"></div>
-            <div class="vnode"><div class="t">Blob → download</div><div class="d">A real paper-size PDF; print at 100% and the 100 mm ruler confirms scale.</div></div>
+            <div class="vnode"><div class="t">downloadFinal() + trimWhitespace()</div><div class="d">lib/storage.ts fetches the private original; lib/image-server.ts (sharp) finds the artwork's bounding box and crops the padding.</div></div>
+            <div class="vconn"></div>
+            <div class="vnode"><div class="t">renderPrintPdf / renderCutoutSheetPdf</div><div class="d">packages/rendering (pdf-lib) places it at exact mm (mm→pt = ×72/25.4). Cutout mode tiles N copies in a grid across pages.</div></div>
+            <div class="vconn"></div>
+            <div class="vnode"><div class="t">PDF response → browser saves it</div><div class="d">A real paper-size PDF; print at 100% and the 100 mm ruler confirms scale.</div></div>
           </div>
+          <h3>💳 Buying credits</h3>
+          <p class="lead">
+            Credit packs (<code>CREDIT_PACKS</code> in <code>packages/shared</code>: ₹49 → 10, ₹129 → 30) follow the same
+            create-order → checkout → verify/webhook path, but with <code>kind: CREDITS</code>; fulfillment adds to
+            <code>User.paidCredits</code>. UI: <code>components/buy-credits-modal.tsx</code> + <code>lib/razorpay-client.ts</code>;
+            server: <code>lib/razorpay.ts</code>. The 5 free generations are always spent first.
+          </p>
 
           <h2>🗄️ Flow 7 — the ORM (Prisma) &amp; where server connectivity happens</h2>
           <p class="lead">
@@ -449,13 +488,13 @@ export const prisma = globalThis.__prisma ?? new PrismaClient({ adapter });
 
           <h2>📍 Flow 8 — which data is stored where</h2>
           <ul>
-            <li><strong>User</strong> — identity: email, name, image, <code>passwordHash</code> (email signups), <code>emailVerified</code>, <code>role</code> (USER/ADMIN/LEGEND), <code>freeGenerationsUsed</code>.</li>
+            <li><strong>User</strong> — identity: email, name, image, <code>passwordHash</code> (email signups), <code>emailVerified</code>, <code>role</code> (USER/ADMIN/LEGEND), <code>freeGenerationsUsed</code>, <code>paidCredits</code> (purchased generations left).</li>
             <li><strong>Account / Session / VerificationToken</strong> — OAuth links + Auth.js bookkeeping (with JWT, sessions live in the cookie, not the Session table).</li>
             <li><strong>ProjectRequest</strong> — one per generation: the raw <code>instruction</code>, the clean <code>imagePrompt</code>, category, paper size, status.</li>
             <li><strong>GenerationJob</strong> — the job lifecycle (QUEUED→RUNNING→SUCCEEDED/FAILED) for each request.</li>
             <li><strong>Feedback</strong> — 5-star + comment + <code>promptSummary</code>, linked to user (or <code>guestName</code> for anonymous reviews).</li>
-            <li><strong>GeneratedAsset / storage buckets</strong> — <em>defined but not used yet</em>: images are currently returned to the browser, not saved. (Future: persist to Supabase Storage.)</li>
-            <li><strong>PaymentOrder / Download / PricingTier</strong> — reserved for the Razorpay flow (not built yet).</li>
+            <li><strong>GeneratedAsset + Supabase Storage</strong> — each successful generation saves a <code>FINAL</code> asset; the full-res PNG sits in the <em>private</em> bucket <code>printartz-finals</code> at <code>&lt;userId&gt;/&lt;requestId&gt;.png</code>. Only a 640px JPEG preview reaches the browser.</li>
+            <li><strong>PaymentOrder</strong> — one row per Razorpay order: <code>kind</code> (<code>PaymentKind</code>: CREDITS or DOWNLOAD), <code>credits</code>, <code>projectRequestId</code> (for downloads), amount in paise, status (CREATED→PAID). <strong>Download / PricingTier</strong> are still reserved/unused.</li>
           </ul>
 
           <h2>🔧 Which file do I touch to change…?</h2>
@@ -465,18 +504,36 @@ export const prisma = globalThis.__prisma ?? new PrismaClient({ adapter });
           </div>
           <div class="qa"><button><span>…the free generation limit</span><span class="chev">▶</span></button>
             <div class="body"><p><code>packages/shared/src/index.ts</code> → <code>FREE_GENERATION_QUOTA</code>. Used by the gate in <code>app/api/generate/route.ts</code> and shown in the header/create form.</p></div></div>
+          <div class="qa"><button><span>…prices (credit packs, download unlock)</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>packages/shared/src/index.ts</code> → <code>CREDIT_PACKS</code> and <code>DOWNLOAD_UNLOCK_PAISE</code> (amounts in paise).</p></div></div>
+          <div class="qa"><button><span>…payments (checkout, verify, webhook)</span><span class="chev">▶</span></button>
+            <div class="body"><p>Server: <code>app/api/payments/{create-order,verify,webhook,status}/route.ts</code> + <code>lib/razorpay.ts</code> (<code>createRazorpayOrder</code>, signature checks, idempotent <code>fulfillOrder</code>). Client: <code>lib/razorpay-client.ts</code>, <code>components/buy-credits-modal.tsx</code>. Models: <code>PaymentOrder</code>, <code>PaymentKind</code>, <code>User.paidCredits</code> in <code>schema.prisma</code>.</p></div></div>
+          <div class="qa"><button><span>…where images are stored / the preview quality</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>apps/web/lib/storage.ts</code> (<code>uploadFinal</code>/<code>downloadFinal</code>, private bucket <code>printartz-finals</code>) and <code>apps/web/lib/image-server.ts</code> (<code>makePreview</code> width/quality, <code>trimWhitespace</code>).</p></div></div>
+          <div class="qa"><button><span>…the PDF download (server-side)</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>app/api/download/route.ts</code> (auth, ownership, paid check) → <code>packages/rendering/src/index.ts</code>.</p></div></div>
+          <div class="qa"><button><span>…rate limits (abuse / cost protection)</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>apps/web/lib/rate-limit.ts</code> (<code>rateLimit</code>, <code>tryAcquire</code>/<code>release</code>) — called at the top of <code>api/generate</code>, <code>api/download</code> and <code>api/payments/create-order</code>. In-memory (resets on restart); swap to Upstash Redis for multiple instances.</p></div></div>
+          <div class="qa"><button><span>…the "My projects" page</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>app/projects/page.tsx</code> + <code>components/project-card.tsx</code>; previews from <code>app/api/projects/[id]/preview/route.ts</code> (owner-only).</p></div></div>
+          <div class="qa"><button><span>…legal pages (terms, privacy, refund, contact)</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>app/{terms,privacy,refund,contact}/page.tsx</code>, shared layout <code>components/legal-doc.tsx</code>, footer <code>components/site-footer.tsx</code>. Operator name/address/grievance officer come from <code>LEGAL</code> in <code>packages/shared/src/index.ts</code> — fill these in to match your KYC documents before going live on Razorpay.</p></div></div>
+          <div class="qa"><button><span>…the AI models / cost</span><span class="chev">▶</span></button>
+            <div class="body"><p>Env vars <code>AI_TEXT_MODEL</code> (<code>gpt-5.4-mini</code>), <code>AI_IMAGE_MODEL</code> (<code>gpt-image-2</code>), <code>AI_IMAGE_QUALITY</code> (default medium ≈ $0.04/img) — read in <code>packages/ai/src/index.ts</code>; set them in Render too.</p></div></div>
+          <div class="qa"><button><span>…keeping the free services alive</span><span class="chev">▶</span></button>
+            <div class="body"><p><code>app/api/health/route.ts</code> (Render, via UptimeRobot) and <code>app/api/health/db/route.ts</code> + <code>.github/workflows/keepalive.yml</code> (Supabase, every 3 days).</p></div></div>
           <div class="qa"><button><span>…the AI prompt behaviour / guardrails</span><span class="chev">▶</span></button>
-            <div class="body"><p><code>packages/ai/src/index.ts</code> — <code>PLANNER_SYSTEM</code> (what's allowed + how prompts are extracted) and <code>hardenImagePrompt()</code> (final style rules). Image quality = <code>AI_IMAGE_QUALITY</code> env.</p></div></div>
+            <div class="body"><p><code>packages/ai/src/index.ts</code> — <code>PLANNER_SYSTEM</code> (what's allowed, render mode, refinements) and <code>hardenImagePrompt()</code> (final style rules per <code>renderMode</code>). Image quality = <code>AI_IMAGE_QUALITY</code> env.</p></div></div>
           <div class="qa"><button><span>…the generation API / quotas / storage</span><span class="chev">▶</span></button>
             <div class="body"><p><code>app/api/generate/route.ts</code> — auth, validation, gates, DB writes, calling the AI package.</p></div></div>
           <div class="qa"><button><span>…the /create form UI (inputs, download, feedback)</span><span class="chev">▶</span></button>
-            <div class="body"><p><code>apps/web/components/create-form.tsx</code>. The 3 panels, tile/cutout mode, PDF download, feedback modal all live here.</p></div></div>
+            <div class="body"><p><code>apps/web/components/create-form.tsx</code>. The 3 panels, tile/cutout mode, refine box, unlock/PDF download calls, feedback modal all live here.</p></div></div>
           <div class="qa"><button><span>…the database shape (add a column/table)</span><span class="chev">▶</span></button>
             <div class="body"><p><code>packages/db/prisma/schema.prisma</code>, then <code>pnpm db:push</code> + <code>pnpm db:generate</code>.</p></div></div>
           <div class="qa"><button><span>…login / sessions / password rules</span><span class="chev">▶</span></button>
             <div class="body"><p><code>apps/web/auth.ts</code> (providers, callbacks), <code>app/api/signup/route.ts</code>, <code>app/login/page.tsx</code>.</p></div></div>
           <div class="qa"><button><span>…the print sizing / cutout grid</span><span class="chev">▶</span></button>
-            <div class="body"><p><code>packages/rendering/src/index.ts</code> (<code>renderPrintPdf</code>, <code>renderCutoutSheetPdf</code>) + <code>apps/web/lib/trim-image.ts</code>.</p></div></div>
+            <div class="body"><p><code>packages/rendering/src/index.ts</code> (<code>renderPrintPdf</code>, <code>renderCutoutSheetPdf</code>) + <code>apps/web/lib/image-server.ts</code> (<code>trimWhitespace</code>), called from <code>app/api/download/route.ts</code>.</p></div></div>
           <div class="qa"><button><span>…the header, themes, or modals</span><span class="chev">▶</span></button>
             <div class="body"><p><code>components/site-header.tsx</code>, <code>theme-toggle.tsx</code> + tokens in <code>app/globals.css</code>, and <code>components/ui/modal.tsx</code>.</p></div></div>
           <div class="qa"><button><span>…deploy settings (build/branch/env)</span><span class="chev">▶</span></button>
@@ -499,7 +556,7 @@ export const prisma = globalThis.__prisma ?? new PrismaClient({ adapter });
         ["ORM", "Prisma", "Talk to the DB with typed code, not raw SQL."],
         ["Auth", "Auth.js + Google", "Sign in without handling passwords."],
         ["AI", "OpenAI", "Text model plans the prompt; image model draws it."],
-        ["Payments", "Razorpay", "Handles cards/UPI securely."],
+        ["Payments", "Razorpay", "Credit packs + per-download unlock via cards/UPI/netbanking (test mode)."],
         ["Email", "Resend", "Sends verification + transactional email."],
         ["Hosting", "Render", "Persistent Node server; auto-deploys on push to develop."],
       ];
@@ -523,10 +580,11 @@ export const prisma = globalThis.__prisma ?? new PrismaClient({ adapter });
           ["/create form", "You paste the instruction + options (and optional sample images)."],
           ["POST /api/generate", "Browser sends it to our backend."],
           ["Auth + validate", "Check you're signed in; Zod checks the input."],
-          ["Guardrail + plan", "gpt-4o-mini rejects junk and writes a clean image prompt."],
-          ["Check quota & save", "Prisma records the ProjectRequest + Job."],
-          ["Draw the image", "gpt-image-1 (with your samples, if any) renders it."],
-          ["Return + preview", "Image sent back and shown; quota decremented."],
+          ["Guardrail + plan", "gpt-5.4-mini rejects junk, picks a render mode and writes a clean image prompt."],
+          ["Check quota & save", "Free quota or paid credits checked; Prisma records the ProjectRequest + Job."],
+          ["Draw the image", "gpt-image-2 (with your samples, if any) renders it."],
+          ["Store + preview", "Full-res original saved privately in Supabase Storage; a reduced preview is sent back and a generation is spent."],
+          ["Unlock + download", "₹9 unlock via Razorpay, then the server builds the print-ready PDF."],
         ],
       };
       for (const [id, steps] of Object.entries(FLOWS)) {
@@ -561,8 +619,8 @@ export const prisma = globalThis.__prisma ?? new PrismaClient({ adapter });
 
       // Dummy pulse-check
       const SERVICES = [
-        ["Supabase (database)", "Postgres + file storage", true],
-        ["OpenAI (AI)", "text + image models", true],
+        ["Supabase (database)", "Postgres + private file storage (kept awake by GitHub Actions)", true],
+        ["OpenAI (AI)", "gpt-5.4-mini + gpt-image-2", true],
         ["Upstash Redis (queue)", "job backend", true],
         ["Google OAuth (login)", "identity provider", true],
         ["Razorpay (payments)", "test mode", true],

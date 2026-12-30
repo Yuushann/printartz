@@ -30,7 +30,7 @@
 | Working branch | `develop` |
 | Local path | `C:\Amit_Data\Pet Project\printartz` |
 | Current phase | **Phase 1 — Foundation complete** (monorepo, DB, UI, CI); next: Phase 2 auth |
-| Last updated | 2026-09-12 |
+| Last updated | 2026-12-30 |
 
 ---
 
@@ -42,7 +42,7 @@ Legend: ✅ done · 🔷 in progress · ⬜ not started · ⏸ deferred
 | Service | Status | Notes / credentials |
 |---|---|---|
 | GitHub (personal `Yuushann`) | ✅ | Repo cloned; SSH auth working via alias `github.com-personal` |
-| OpenAI Platform API key | ✅ | Verified; `AI_TEXT_MODEL=gpt-4o-mini`, `AI_IMAGE_MODEL=gpt-image-1` (dall-e-3 NOT available on this account). Spend cap $10/mo. |
+| OpenAI Platform API key | ✅ | Verified; `AI_TEXT_MODEL=gpt-5.4-mini`, `AI_IMAGE_MODEL=gpt-image-2` (gpt-image-1 retired Dec 2026; dall-e-3 never available). Spend cap $10/mo. |
 | PostgreSQL (**Supabase**) | ✅ | Verified (PG 17.6, ap-south-1). Pooler host is `aws-1` not `aws-0` after resume. |
 | Redis (Upstash) | ✅ | Verified via ioredis. `rediss://` (TLS), Mumbai, eviction off. |
 | Google OAuth | ✅ | Client + `AUTH_SECRET` set; localhost redirect for dev. Consent screen in Testing mode. |
@@ -51,7 +51,7 @@ Legend: ✅ done · 🔷 in progress · ⬜ not started · ⏸ deferred
 | Service | Status | Notes / credentials |
 |---|---|---|
 | Object storage (**Supabase Storage**) | ✅ | S3 creds + buckets (`printartz-previews`, `printartz-finals`) in `.env.local`. S3-compatible adapter so we can swap to Cloudflare R2 later if egress grows. |
-| Razorpay | 🔷 | Test keys verified (test order created). Webhook secret + live KYC deferred. |
+| Razorpay | 🔷 | Test mode flow built + working (packs, download unlock, verify, webhook). Live KYC deferred. |
 | Resend (email) | ⬜ | Deferred — blocked on domain going fully active for DNS domain-verify. `EMAIL_FROM`/`SUPPORT_EMAIL` set to `@printartz.co.in`. |
 
 ### Tier 3 — production launch
@@ -96,6 +96,24 @@ Legend: ✅ done · 🔷 in progress · ⬜ not started · ⏸ deferred
 ---
 
 ## 5. Session log (most recent first)
+
+### 2026-12-28 to 2026-12-30 (sessions 6+) — model migration, planner rewrite, private storage, Razorpay, keep-alive
+
+**Image/text model migration:** OpenAI retired `gpt-image-1` / `gpt-image-1-mini`. Moved to **`gpt-image-2`** (`AI_IMAGE_MODEL`; `AI_IMAGE_QUALITY` default medium, ~$0.04/img) and planner/guardrail model **`gpt-5.4-mini`** (`AI_TEXT_MODEL`). See `packages/ai/src/index.ts`.
+
+**Planner rewrite (`packages/ai`):** `planRequest` now returns `renderMode` (`color-realistic` | `color-cartoon` | `line-art`) and `keepLayout`. "Paste pictures of X" is understood as realistic colour pictures; refinements send `refineOf` + `refineChange` and the planner *edits the previous prompt* (small tweaks reuse the stored original as reference, full restyles start fresh). Generic objects are never rejected for copyright; named characters/brands still are.
+
+**Server-side storage + PDFs:** full-res originals go to a **private Supabase Storage bucket `printartz-finals`** (key `<userId>/<requestId>.png`, `GeneratedAsset` kind `FINAL`) via `apps/web/lib/storage.ts` (REST + service-role key). The browser only gets a reduced **640px JPEG preview** (`lib/image-server.ts`, `sharp`) with a warning note; the PNG download link is gone. New **`POST /api/download`** (auth + ownership + PAID unlock or `LEGEND`) trims whitespace with sharp and renders via `packages/rendering` (pdf-lib) — the client no longer builds PDFs.
+
+**Payments (Razorpay, test mode):** credit packs (`CREDIT_PACKS` in `packages/shared`: ₹49/10, ₹129/30; 1 credit = 1 generation, 5 free used first) + **₹9 per-generation download unlock** (`DOWNLOAD_UNLOCK_PAISE`). Routes `/api/payments/create-order`, `/verify` (HMAC signature check), `/webhook` (`payment.captured`, idempotent `fulfillOrder`), `/status`; client `lib/razorpay-client.ts` + `components/buy-credits-modal.tsx`. DB: `User.paidCredits`, enum `PaymentKind` (CREDITS/DOWNLOAD), extra `PaymentOrder` fields. Env: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`; webhook URL `https://printartz.co.in/api/payments/webhook`. Test-mode notes: international cards are rejected without KYC — use netbanking "Success" or UPI `success@razorpay`. Live mode needs KYC.
+
+**Keep-alive:** Supabase free tier pauses after ~7 days idle (restore only possible within ~90 days). Added **`/api/health/db`** (`SELECT 1`) + **`.github/workflows/keepalive.yml`** (every 3 days, also manual). UptimeRobot still pings `/api/health` every 5 min to keep Render warm.
+
+**My projects, legal pages, rate limiting:** new `/projects` page ("My projects": past generations with an owner-only reduced preview from `/api/projects/[id]/preview`, `ProjectRequest.single` flag stored); legal pages `/terms`, `/privacy`, `/refund`, `/contact` + site footer (operator details in the `LEGAL` constant in `packages/shared` — must be filled in to match KYC documents before Razorpay live); per-user in-memory rate limiting (`apps/web/lib/rate-limit.ts`): `/api/generate` 8 per 10 min + one in-flight generation per user, `/api/download` 30 per 10 min, `/api/payments/create-order` 12 per 10 min. Counters reset on deploy; move to Upstash Redis if we scale to several instances.
+
+**Gotchas learned:** the DB had been paused 100+ days (long idle gap) — hence the keep-alive. A `payment.failed` event must NOT end Razorpay checkout (the user may retry); also skip payment if the download is already unlocked (commit `feca0c8`).
+
+**Docs:** README, this log and `docs/tutorial/` refreshed for all of the above.
 
 ### 2026-09-13/14 (sessions 4–5) — live launch, product build-out, renderer V2/V3
 
