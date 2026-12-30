@@ -61,6 +61,16 @@ export function CreateForm({ remaining: initialRemaining, unlimited = false }: {
   async function ensureUnlocked(): Promise<boolean> {
     if (unlimited || unlocked) return true;
     if (!requestId) return false;
+    // Already paid (e.g. an earlier checkout finished after the page gave up)? Don't charge twice.
+    try {
+      const st = await (await fetch(`/api/payments/status?requestId=${encodeURIComponent(requestId)}`)).json();
+      if (st.unlocked) {
+        setUnlocked(true);
+        return true;
+      }
+    } catch {
+      /* fall through to payment */
+    }
     const r = await pay({ kind: "DOWNLOAD", requestId });
     if (r.ok) {
       setUnlocked(true);

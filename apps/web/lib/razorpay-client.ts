@@ -43,6 +43,10 @@ export async function pay(intent: Intent, prefill?: { name?: string; email?: str
   if (!res.ok || !order.ok) return { ok: false, error: order.error ?? "Could not start payment." };
 
   return new Promise<PayResult>((resolve) => {
+    // A failed attempt (e.g. unsupported card) does NOT end checkout: Razorpay keeps its
+    // window open so the user can retry with another method. Only a verified success or
+    // closing the window settles the promise.
+    let sawFailure = false;
     const rzp = new window.Razorpay!({
       key: order.keyId,
       order_id: order.orderId,
@@ -61,9 +65,18 @@ export async function pay(intent: Intent, prefill?: { name?: string; email?: str
         const j = await v.json();
         resolve(v.ok && j.ok ? { ok: true, paidCredits: j.paidCredits ?? 0 } : { ok: false, error: j.error ?? "Payment could not be verified." });
       },
-      modal: { ondismiss: () => resolve({ ok: false, error: "Payment cancelled.", cancelled: true }) },
+      modal: {
+        ondismiss: () =>
+          resolve(
+            sawFailure
+              ? { ok: false, error: "Payment failed. You were not charged — please try again." }
+              : { ok: false, error: "Payment cancelled.", cancelled: true },
+          ),
+      },
     });
-    rzp.on("payment.failed", () => resolve({ ok: false, error: "Payment failed. You were not charged." }));
+    rzp.on("payment.failed", () => {
+      sawFailure = true;
+    });
     rzp.open();
   });
 }
